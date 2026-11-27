@@ -1,0 +1,17 @@
+# =============================================================================
+# Configuration OPA - journalisation des decisions
+# =============================================================================
+# Chaque evaluation de politique produit une entree structuree: qui, quelle
+# ressource, quel contexte, quelle decision, quand. C'est la piste d'audit du
+# controle d'acces exigee par la section 3 de l'enonce.
+#
+# Sortie sur la console plutot que vers un service HTTP: Filebeat collecte deja
+# la sortie standard des conteneurs, et l'entree passe alors par le filtre de
+# signature HMAC de Logstash comme les autres journaux de securite. Un envoi
+# HTTP direct court-circuiterait cette signature.
+#
+# Le jeton porteur est retire par opa/policies/mask.rego avant emission.
+# =============================================================================
+
+decision_logs:
+  console: true

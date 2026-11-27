@@ -1,0 +1,307 @@
+# =============================================================================
+# Filebeat Configuration - IAM Project
+# Collects logs from all services and sends to Logstash
+# =============================================================================
+
+filebeat.inputs:
+  # =============================================================================
+  # Docker Container Logs - SECURITY ONLY (optimized for school project)
+  # =============================================================================
+  - type: container
+    enabled: true
+    paths:
+      - '/var/lib/docker/containers/*/*.log'
+
+    # Processors to extract container metadata
+    processors:
+      - add_docker_metadata:
+          host: "unix:///var/run/docker.sock"
+
+      # Filebeat lit /var/lib/docker/containers/*/*.log, donc TOUS les
+      # conteneurs de la machine. Sans ce filtre, les journaux des autres
+      # projets tournant sur le meme hote atterrissent dans cet Elasticsearch.
+      - drop_event:
+          when:
+            not:
+              equals:
+                container.labels.com_docker_compose_project: "iam-project"
+
+      # DROP logs from non-security containers to save memory
+      - drop_event:
+          when:
+            or:
+              # ✅ Flask logs droppés (déjà couverts par Nginx)
+              - equals:
+                  container.name: "flask"
+              # ✅ ELK internal logs droppés (trop verbeux, pas de valeur sécurité)
+              - equals:
+                  container.name: "elasticsearch"
+              - equals:
+                  container.name: "logstash"
+              - equals:
+                  container.name: "filebeat"
+              - equals:
+                  container.name: "kibana"
+              - equals:
+                  container.name: "kibana-setup"
+              # Le verificateur d'integrite journalise le resultat de chaque
+              # controle. Collecter cette sortie cree une boucle: elle arrive
+              # non signee dans other-logs, ce qui declenche l'alerte "logs non
+              # signes" au cycle suivant, qui produit a son tour un journal.
+              - equals:
+                  container.name: "hmac-monitor"
+              # ✅ Wireguard et Nextcloud MAINTENANT COLLECTÉS (retirés de drop_event)
+
+      - decode_json_fields:
+          fields: ["message"]
+          target: ""
+          overwrite_keys: true
+
+      # Add custom fields based on container name
+      - if:
+          contains:
+            container.name: "keycloak"
+        then:
+          - add_fields:
+              target: ''
+              fields:
+                service: keycloak
+                application: iam
+
+      - if:
+          contains:
+            container.name: "nginx"
+        then:
+          - add_fields:
+              target: ''
+              fields:
+                service: nginx
+                application: iam
+
+      - if:
+          contains:
+            container.name: "flask"
+        then:
+          - add_fields:
+              target: ''
+              fields:
+                service: flask
+                application: iam
+
+      - if:
+          contains:
+            container.name: "oauth2-proxy"
+        then:
+          - add_fields:
+              target: ''
+              fields:
+                service: oauth2-proxy
+                application: iam
+
+      - if:
+          contains:
+            container.name: "opa"
+        then:
+          - add_fields:
+              target: ''
+              fields:
+                service: opa
+                application: iam
+
+      # ✅ Wireguard VPN logs
+      - if:
+          contains:
+            container.name: "wireguard"
+        then:
+          - add_fields:
+              target: ''
+              fields:
+                service: wireguard
+                application: iam
+                log_type: vpn
+
+      # ✅ NOUVEAU : Nextcloud logs
+      - if:
+          contains:
+            container.name: "nextcloud"
+        then:
+          - add_fields:
+              target: ''
+              fields:
+                service: nextcloud
+                application: iam
+                log_type: file_storage
+
+      # ✅ NOUVEAU : Nextcloud-DB (PostgreSQL) logs
+      - if:
+          contains:
+            container.name: "nextcloud-db"
+        then:
+          - add_fields:
+              target: ''
+              fields:
+                service: nextcloud-db
+                application: iam
+                log_type: database
+
+  # =============================================================================
+  # NGINX Access Logs
+  # =============================================================================
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/nginx/access.log
+      - /var/log/nginx/*access.log
+
+    fields:
+      service: nginx
+      log_type: access
+      application: iam
+
+    fields_under_root: true
+
+  # =============================================================================
+  # NGINX Error Logs
+  # =============================================================================
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/nginx/error.log
+      - /var/log/nginx/*error.log
+
+    fields:
+      service: nginx
+      log_type: error
+      application: iam
+
+    fields_under_root: true
+
+  # =============================================================================
+  # Keycloak Logs
+  # =============================================================================
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/keycloak/*.log
+
+    fields:
+      service: keycloak
+      log_type: application
+      application: iam
+
+    fields_under_root: true
+    multiline.pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+    multiline.negate: true
+    multiline.match: after
+
+  # Flask Application Logs
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/flask/*.log
+
+    fields:
+      service: flask
+      log_type: application
+      application: iam
+
+    fields_under_root: true
+
+  # Nextcloud Application Logs (JSON format)
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/nextcloud/nextcloud.log
+
+    fields:
+      service: nextcloud
+      log_type: application
+      application: iam
+
+    fields_under_root: true
+    json.keys_under_root: true
+    json.add_error_key: true
+    json.message_key: message
+
+  # Nextcloud Apache Access Logs
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/nextcloud/apache-access.log
+
+    fields:
+      service: nextcloud-apache
+      log_type: access
+      application: iam
+
+    fields_under_root: true
+
+  # PostgreSQL Database Logs (Nextcloud DB)
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/postgres/*.log
+
+    fields:
+      service: nextcloud-db
+      log_type: database
+      application: iam
+
+    fields_under_root: true
+    multiline.pattern: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}'
+    multiline.negate: true
+    multiline.match: after
+
+# =============================================================================
+# Filebeat Modules
+# =============================================================================
+filebeat.config.modules:
+  path: ${path.config}/modules.d/*.yml
+  reload.enabled: false
+
+# =============================================================================
+# Processors
+# =============================================================================
+processors:
+  - add_host_metadata:
+      when.not.contains.tags: forwarded
+
+  - add_cloud_metadata: ~
+
+  - add_docker_metadata: ~
+
+  - add_fields:
+      target: ''
+      fields:
+        environment: iam-development
+
+# =============================================================================
+# Output to Logstash
+# =============================================================================
+output.logstash:
+  hosts: ["logstash:5044"]
+
+  # Load balancing
+  loadbalance: true
+
+  # Compression
+  compression_level: 3
+
+  # Timeout
+  timeout: 30
+
+# =============================================================================
+# Logging
+# =============================================================================
+logging.level: info
+logging.to_files: true
+logging.files:
+  path: /var/log/filebeat
+  name: filebeat
+  keepfiles: 7
+  permissions: 0644
+
+# =============================================================================
+# Monitoring
+# =============================================================================
+monitoring.enabled: false

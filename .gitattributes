@@ -1,0 +1,14 @@
+# Shell scripts must keep LF endings: a CRLF shebang makes the kernel
+# refuse to run them, whatever the platform they were committed from.
+*.sh text eol=lf
+
+# Same for the files consumed inside the containers.
+*.conf text eol=lf
+*.rego text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+Dockerfile text eol=lf
+
+# Keep binary assets untouched.
+*.png binary
+*.pdf binary

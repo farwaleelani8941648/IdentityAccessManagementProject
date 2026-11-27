@@ -1,0 +1,24 @@
+[req]
+default_bits = 2048
+prompt = no
+default_md = sha256
+distinguished_name = dn
+req_extensions = v3_req
+
+[dn]
+C=BE
+ST=Brussels
+L=Brussels
+O=Company IAM Project
+OU=IT Department
+CN=company.local
+
+[v3_req]
+subjectAltName = @alt_names
+
+[alt_names]
+DNS.1 = company.local
+DNS.2 = *.company.local
+DNS.3 = keycloak.company.local
+DNS.4 = app.company.local
+DNS.5 = localhost

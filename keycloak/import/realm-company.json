@@ -1,0 +1,1349 @@
+{
+  "id": "company",
+  "realm": "company",
+  "enabled": true,
+  "displayName": "Company IAM",
+  "attributes": {
+    "frontendUrl": "https://keycloak.company.local"
+  },
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "waitIncrementSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "failureFactor": 5,
+  "defaultSignatureAlgorithm": "RS256",
+  "offlineSessionIdleTimeout": 2592000,
+  "accessTokenLifespan": 300,
+  "accessTokenLifespanForImplicitFlow": 900,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "webAuthnPolicyPasswordlessRpEntityName": "Company IAM",
+  "webAuthnPolicyPasswordlessRpId": "keycloak.company.local",
+  "webAuthnPolicyPasswordlessSignatureAlgorithms": [
+    "ES256",
+    "RS256"
+  ],
+  "webAuthnPolicyPasswordlessAttestationConveyancePreference": "none",
+  "webAuthnPolicyPasswordlessAuthenticatorAttachment": "cross-platform",
+  "webAuthnPolicyPasswordlessRequireResidentKey": "No",
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "preferred",
+  "webAuthnPolicyPasswordlessCreateTimeout": 60,
+  "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": false,
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 10,
+      "config": {}
+    },
+    {
+      "alias": "webauthn-register-passwordless",
+      "name": "Webauthn Register Passwordless",
+      "providerId": "webauthn-register-passwordless",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 20,
+      "config": {}
+    }
+  ],
+  "browserFlow": "Company Browser Flow",
+  "authenticationFlows": [
+    {
+      "alias": "Company Browser Flow",
+      "description": "Role-based conditional authentication flow for Company IAM",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "flowAlias": "Identity First",
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "Identity First",
+      "description": "Username first, then role-based authentication",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-form",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "flowAlias": "Role-Based Auth",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "Role-Based Auth",
+      "description": "Conditional authentication based on user role",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "flowAlias": "Executives Flow",
+          "requirement": "CONDITIONAL",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        },
+        {
+          "flowAlias": "Employees Flow",
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        },
+        {
+          "flowAlias": "Contractors Flow",
+          "requirement": "CONDITIONAL",
+          "priority": 30,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "Executives Flow",
+      "description": "WebAuthn + TOTP for role_executive (highest security)",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "role-executive-condition",
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "flowAlias": "Executive Auth Choice",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        },
+        {
+          "flowAlias": "OTP Conditional",
+          "requirement": "CONDITIONAL",
+          "priority": 30,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "OTP Conditional",
+      "description": "Require OTP only if configured",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "otp-configured",
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        }
+      ]
+    },
+    {
+      "alias": "Executive Auth Choice",
+      "description": "WebAuthn if configured, otherwise Password",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "flowAlias": "WebAuthn Configured Check",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        },
+        {
+          "authenticator": "auth-password-form",
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        }
+      ]
+    },
+    {
+      "alias": "WebAuthn Configured Check",
+      "description": "Use WebAuthn only if configured",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "webauthn-passwordless-configured",
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "authenticator": "webauthn-authenticator-passwordless",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        }
+      ]
+    },
+    {
+      "alias": "Employees Flow",
+      "description": "WebAuthn OR Password+TOTP for role_employee (medium security)",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "role-employee-condition",
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "flowAlias": "Employee Auth Choice",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "Employee Auth Choice",
+      "description": "Alternative between WebAuthn passwordless OR Password+TOTP",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "flowAlias": "WebAuthn Configured Check",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        },
+        {
+          "flowAlias": "Password + OTP Subflow",
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "Password + OTP Subflow",
+      "description": "Username/Password followed by TOTP",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "flowAlias": "OTP Conditional",
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "Contractors Flow",
+      "description": "Password only for role_contractor (basic security)",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "role-contractor-condition",
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "authenticator": "auth-username-password-form",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "role-executive-condition",
+      "config": {
+        "condUserRole": "role_executive",
+        "negate": "false"
+      }
+    },
+    {
+      "alias": "role-employee-condition",
+      "config": {
+        "condUserRole": "role_employee",
+        "negate": "false"
+      }
+    },
+    {
+      "alias": "role-contractor-condition",
+      "config": {
+        "condUserRole": "role_contractor",
+        "negate": "false"
+      }
+    },
+    {
+      "alias": "webauthn-passwordless-configured",
+      "config": {
+        "conditional-user-attribute": "webauthn-passwordless"
+      }
+    },
+    {
+      "alias": "otp-configured",
+      "config": {
+        "conditional-user-attribute": "otp"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "dept_accountancy",
+      "path": "/dept_accountancy"
+    },
+    {
+      "name": "dept_it",
+      "path": "/dept_it"
+    },
+    {
+      "name": "dept_hr",
+      "path": "/dept_hr"
+    },
+    {
+      "name": "dept_executives",
+      "path": "/dept_executives"
+    },
+    {
+      "name": "dept_audit",
+      "path": "/dept_audit"
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "role_executive",
+        "description": "Executive role - highest security (WebAuthn + TOTP)",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "role_employee",
+        "description": "Employee role - medium security (WebAuthn passwordless)",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "role_contractor",
+        "description": "Contractor role - basic security (Password only)",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "role_it_admin",
+        "description": "IT Administrator role",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "role_student",
+        "description": "Student/Intern role",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "role_ceo",
+        "description": "Chief Executive Officer - leads the executives department",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "role_auditor",
+        "description": "Security auditor - reads the security logs, holds no administrative power",
+        "composite": false,
+        "clientRole": false
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@company.local",
+      "firstName": "Alice",
+      "lastName": "Rivet",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_employee"
+      ],
+      "groups": [
+        "/dept_accountancy"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E001"
+        ],
+        "bank-account-number": [
+          "BE68 5390 0754 7034"
+        ],
+        "address": [
+          "12 rue des Comptes, 1000 Bruxelles"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@company.local",
+      "firstName": "Bob",
+      "lastName": "Sponge",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_employee"
+      ],
+      "groups": [
+        "/dept_it"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E002"
+        ],
+        "bank-account-number": [
+          "BE71 0961 2345 6769"
+        ],
+        "address": [
+          "3 avenue du Serveur, 1050 Ixelles"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "charlie",
+      "enabled": true,
+      "email": "charlie@company.local",
+      "firstName": "Charlie",
+      "lastName": "Chaplin",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_executive",
+        "role_it_admin"
+      ],
+      "groups": [
+        "/dept_it"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless",
+        "CONFIGURE_TOTP"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E003"
+        ],
+        "bank-account-number": [
+          "BE62 5100 0754 7061"
+        ],
+        "address": [
+          "77 boulevard Directeur, 1180 Uccle"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "david",
+      "enabled": true,
+      "email": "david@company.local",
+      "firstName": "David",
+      "lastName": "Brown",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_contractor"
+      ],
+      "groups": [
+        "/dept_hr"
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "employee_number": [
+          "C001"
+        ],
+        "bank-account-number": [
+          "BE43 0689 9999 9501"
+        ],
+        "address": [
+          "9 chemin du Prestataire, 1200 Woluwe"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "erin",
+      "enabled": true,
+      "email": "erin@company.local",
+      "firstName": "Erin",
+      "lastName": "Smith",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_employee"
+      ],
+      "groups": [
+        "/dept_it"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E004"
+        ],
+        "bank-account-number": [
+          "BE85 3100 7376 3170"
+        ],
+        "address": [
+          "24 rue Reseau, 1030 Schaerbeek"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "frank",
+      "enabled": true,
+      "email": "frank@company.local",
+      "firstName": "Frank",
+      "lastName": "Johnson",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_student"
+      ],
+      "groups": [
+        "/dept_it"
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "employee_number": [
+          "S001"
+        ],
+        "bank-account-number": [
+          "BE19 0011 2233 4455"
+        ],
+        "address": [
+          "5 place de l'Ecole, 1040 Etterbeek"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "gideon",
+      "enabled": true,
+      "email": "gideon@company.local",
+      "firstName": "Gideon",
+      "lastName": "Miller",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_employee"
+      ],
+      "groups": [
+        "/dept_accountancy"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E005"
+        ],
+        "bank-account-number": [
+          "BE30 0016 6666 7777"
+        ],
+        "address": [
+          "18 rue du Bilan, 1060 Saint-Gilles"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "helene",
+      "enabled": true,
+      "email": "helene@company.local",
+      "firstName": "Helene",
+      "lastName": "Wilson",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_employee"
+      ],
+      "groups": [
+        "/dept_hr"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E006"
+        ],
+        "bank-account-number": [
+          "BE55 0018 8888 9999"
+        ],
+        "address": [
+          "41 avenue des Ressources, 1080 Molenbeek"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "iris",
+      "enabled": true,
+      "email": "iris@company.local",
+      "firstName": "Iris",
+      "lastName": "Delcourt",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_ceo",
+        "role_executive"
+      ],
+      "groups": [
+        "/dept_executives"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless",
+        "CONFIGURE_TOTP"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E000"
+        ],
+        "bank-account-number": [
+          "BE10 0000 0000 0001"
+        ],
+        "address": [
+          "1 avenue du Conseil, 1000 Bruxelles"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "hugo",
+      "enabled": true,
+      "email": "hugo@company.local",
+      "firstName": "Hugo",
+      "lastName": "Lambert",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_executive",
+        "role_employee"
+      ],
+      "groups": [
+        "/dept_hr"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless",
+        "CONFIGURE_TOTP"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E007"
+        ],
+        "bank-account-number": [
+          "BE24 0077 7777 7788"
+        ],
+        "address": [
+          "14 rue du Personnel, 1070 Anderlecht"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "nadia",
+      "enabled": true,
+      "email": "nadia@company.local",
+      "firstName": "Nadia",
+      "lastName": "Berger",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_executive",
+        "role_employee"
+      ],
+      "groups": [
+        "/dept_accountancy"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless",
+        "CONFIGURE_TOTP"
+      ],
+      "attributes": {
+        "employee_number": [
+          "E008"
+        ],
+        "bank-account-number": [
+          "BE36 0088 8888 8899"
+        ],
+        "address": [
+          "27 quai des Comptes, 1000 Bruxelles"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    },
+    {
+      "username": "oscar",
+      "enabled": true,
+      "email": "oscar@company.local",
+      "firstName": "Oscar",
+      "lastName": "Vandenberghe",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "role_auditor",
+        "role_employee"
+      ],
+      "groups": [
+        "/dept_audit"
+      ],
+      "requiredActions": [
+        "webauthn-register-passwordless",
+        "CONFIGURE_TOTP"
+      ],
+      "attributes": {
+        "employee_number": [
+          "A001"
+        ],
+        "bank-account-number": [
+          "BE47 0099 1122 3344"
+        ],
+        "address": [
+          "6 rue de la Conformite, 1210 Saint-Josse"
+        ],
+        "suspended": [
+          "false"
+        ]
+      }
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "name": "declarative-user-profile",
+        "providerId": "declarative-user-profile",
+        "subType": null,
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 255}}, \"permissions\": {\"view\": [], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false, \"required\": {\"roles\": [\"user\"]}}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"permissions\": {\"view\": [], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false, \"required\": {\"roles\": [\"user\"]}}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"permissions\": {\"view\": [], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false, \"required\": {\"roles\": [\"user\"]}}, {\"name\": \"employee_number\", \"displayName\": \"Employee number\", \"validations\": {}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false, \"group\": \"employee-data\"}, {\"name\": \"address\", \"displayName\": \"Postal address\", \"validations\": {}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false, \"group\": \"employee-data\"}, {\"name\": \"bank-account-number\", \"displayName\": \"Bank account number\", \"validations\": {}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"multivalued\": false, \"group\": \"employee-data\"}, {\"name\": \"suspended\", \"displayName\": \"Suspended\", \"validations\": {}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"multivalued\": false, \"group\": \"employee-data\"}], \"groups\": [{\"name\": \"user-metadata\", \"displayHeader\": \"User metadata\", \"displayDescription\": \"Attributes, which refer to user metadata\"}, {\"name\": \"employee-data\", \"displayHeader\": \"Employee data\", \"displayDescription\": \"Attributs metier utilises par les politiques OPA\"}], \"unmanagedAttributePolicy\": \"ADMIN_EDIT\"}"
+          ]
+        }
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "oauth2-proxy",
+      "name": "OAuth2 Proxy SSO",
+      "description": "Centralized authentication proxy for all company applications",
+      "secret": "SL7jalhOP69kuuG95Xm7fhhpH7PvINvo",
+      "enabled": true,
+      "publicClient": false,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "redirectUris": [
+        "https://app.company.local/oauth2/callback",
+        "https://files.company.local/oauth2/callback",
+        "https://mail.company.local/oauth2/callback",
+        "https://kibana.company.local/oauth2/callback"
+      ],
+      "webOrigins": [
+        "https://*.company.local",
+        "+"
+      ],
+      "baseUrl": "https://app.company.local",
+      "rootUrl": "https://app.company.local",
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "employee-attributes",
+        "email",
+        "profile",
+        "roles",
+        "web-origins"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://files.company.local/*##https://app.company.local/*##https://mail.company.local/*"
+      }
+    },
+    {
+      "clientId": "mailu",
+      "name": "Mailu Email Server",
+      "description": "OIDC client for Mailu webmail and admin with JIT provisioning",
+      "secret": "Nl8NqquIK4jU9pAtC2WxZeDWxF0LAfRu",
+      "enabled": true,
+      "publicClient": false,
+      "directAccessGrantsEnabled": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "redirectUris": [
+        "https://mail.company.local/sso/oidc/callback",
+        "https://mail.company.local/*"
+      ],
+      "webOrigins": [
+        "https://mail.company.local",
+        "+"
+      ],
+      "baseUrl": "https://mail.company.local",
+      "rootUrl": "https://mail.company.local",
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "employee-attributes",
+        "email",
+        "roles",
+        "web-origins"
+      ],
+      "optionalClientScopes": [
+        "profile"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "https://mail.company.local/*"
+      }
+    },
+    {
+      "clientId": "nextcloud",
+      "name": "Nextcloud File Storage",
+      "description": "OIDC client for Nextcloud with JIT provisioning",
+      "secret": "fcrFXaTma55/AzPxzSsYCm5X70ggZCB5+RoIE22gLYQ=",
+      "enabled": true,
+      "publicClient": false,
+      "directAccessGrantsEnabled": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "redirectUris": [
+        "https://files.company.local/index.php/apps/user_oidc/code",
+        "https://files.company.local/apps/user_oidc/code"
+      ],
+      "webOrigins": [
+        "https://files.company.local",
+        "+"
+      ],
+      "baseUrl": "https://files.company.local",
+      "rootUrl": "https://files.company.local",
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "employee-attributes",
+        "email",
+        "profile",
+        "roles",
+        "web-origins"
+      ],
+      "optionalClientScopes": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://files.company.local/*"
+      }
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "openid",
+      "description": "OpenID Connect scope",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "profile",
+      "description": "OpenID Connect profile scope",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true",
+        "consent.screen.text": "${profileScopeConsentText}"
+      },
+      "protocolMappers": [
+        {
+          "id": "given-name-mapper",
+          "name": "given name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "firstName",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "given_name",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "id": "family-name-mapper",
+          "name": "family name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "lastName",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "family_name",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "id": "full-name-mapper",
+          "name": "full name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-full-name-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "name",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "id": "username-mapper",
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "username",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "email",
+      "description": "OpenID Connect email scope",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true",
+        "consent.screen.text": "${emailScopeConsentText}"
+      },
+      "protocolMappers": [
+        {
+          "id": "email-mapper",
+          "name": "email",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "email",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "email",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "id": "email-verified-mapper",
+          "name": "email verified",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "emailVerified",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "email_verified",
+            "jsonType.label": "boolean",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "roles",
+      "description": "OpenID Connect roles scope",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "true",
+        "consent.screen.text": "${rolesScopeConsentText}"
+      }
+    },
+    {
+      "name": "web-origins",
+      "description": "OpenID Connect web origins scope",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "employee-attributes",
+      "description": "Employee attributes scope",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "id": "281c1a9f-9499-400a-842a-638538a652a1",
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "realm_roles",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true",
+            "multivalued": "true"
+          }
+        },
+        {
+          "id": "ebdced8c-e15f-4d2c-a697-a2a46dd47420",
+          "name": "bank-account-number",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "user.attribute": "bank-account-number",
+            "id.token.claim": "true",
+            "lightweight.claim": "false",
+            "access.token.claim": "true",
+            "claim.name": "bank-account-number",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "id": "dcaf9349-0905-4682-8985-604ae0aa5824",
+          "name": "family-name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "lastName",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "family_name",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "id": "77f95679-9f01-4d43-ac9d-e83bded40dbf",
+          "name": "employee-number",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "aggregate.attrs": "false",
+            "introspection.token.claim": "true",
+            "multivalued": "false",
+            "userinfo.token.claim": "true",
+            "user.attribute": "employee_number",
+            "id.token.claim": "true",
+            "lightweight.claim": "false",
+            "access.token.claim": "true",
+            "claim.name": "employee_number",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "id": "ec199c6d-7b84-43a7-af5b-f8952badf422",
+          "name": "email",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "email",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "email",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "id": "260131dc-d491-4f8e-801d-a4c4dfaf7d30",
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "lightweight.claim": "false",
+            "access.token.claim": "true",
+            "claim.name": "groups"
+          }
+        },
+        {
+          "id": "ad7656d3-426f-481f-a06b-b5eafe5a2b54",
+          "name": "given-name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "firstName",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "given_name",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "id": "061d1576-5166-4c8a-b895-ba73d3ee90ed",
+          "name": "suspended",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "suspended",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "suspended",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "id": "37d7d6ec-da06-4433-8bc9-d6dc21ccf546",
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "user.attribute": "username",
+            "id.token.claim": "true",
+            "lightweight.claim": "false",
+            "access.token.claim": "true",
+            "claim.name": "username",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "employee-address",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "address",
+            "claim.name": "employee_address",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "defaultDefaultClientScopes": [
+    "openid",
+    "profile",
+    "email",
+    "roles",
+    "web-origins",
+    "employee-attributes"
+  ]
+}

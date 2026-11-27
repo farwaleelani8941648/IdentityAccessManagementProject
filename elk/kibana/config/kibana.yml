@@ -1,0 +1,30 @@
+server.name: "kibana"
+server.host: "0.0.0.0"
+server.port: 5601
+
+# Kibana est servi derriere Nginx sur ce nom public: sans cette valeur, il
+# emet un avertissement au demarrage et genere des URL absolues erronees.
+server.publicBaseUrl: "https://kibana.company.local"
+
+elasticsearch.hosts: ["http://elasticsearch:9200"]
+
+# Monitoring
+monitoring.ui.container.elasticsearch.enabled: true
+monitoring.kibana.collection.enabled: true
+
+# Logging
+logging:
+  appenders:
+    default:
+      type: console
+      layout:
+        type: pattern
+  root:
+    level: info
+
+# Security (disabled for development)
+xpack.security.enabled: false
+xpack.encryptedSavedObjects.encryptionKey: "iam-kibana-encryption-key-min-32-chars-long"
+
+# Default space
+xpack.spaces.enabled: true

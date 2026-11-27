@@ -1,0 +1,52 @@
+{
+  "trigger": {
+    "schedule": {
+      "interval": "10m"
+    }
+  },
+  "input": {
+    "search": {
+      "request": {
+        "indices": ["*-*"],
+        "body": {
+          "size": 0,
+          "query": {
+            "bool": {
+              "must": [
+                {
+                  "range": {
+                    "@timestamp": {
+                      "gte": "now-10m"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "aggs": {
+            "logs_by_service": {
+              "terms": {
+                "field": "service.keyword",
+                "size": 50
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "condition": {
+    "compare": {
+      "ctx.payload.hits.total": {
+        "gte": 0
+      }
+    }
+  },
+  "actions": {
+    "log": {
+      "logging": {
+        "text": "Logs verification completed. Total logs: {{ctx.payload.hits.total}}"
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+Flask==2.3.2
+requests==2.31.0
+# PyJWKClient(lifespan=...) et le rafraichissement automatique sur kid inconnu
+# demandent une version recente: sans borne, un rebuild pourrait casser la
+# verification de signature.
+pyjwt[crypto]==2.13.0
+cryptography

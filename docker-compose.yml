@@ -1,0 +1,649 @@
+services:
+  keycloak:
+    build: ./keycloak
+    container_name: keycloak
+    networks:
+      default:
+        ipv4_address: 172.18.0.10
+    environment:
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME: keycloak.company.local
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_URL: "https://keycloak.company.local"
+      KC_HOSTNAME_ADMIN_URL: "https://keycloak.company.local"
+      KC_PROXY_HEADERS: "xforwarded"
+      KC_HOME: /opt/keycloak
+      KC_METRICS: "false"
+      KC_LOG: console
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import
+    # Note: Pas de healthcheck (image minimale sans shell/curl)
+    # Les services dépendants utilisent start_period pour laisser le temps de démarrage
+    restart: unless-stopped
+
+  opa:
+    image: openpolicyagent/opa:1.19.1
+    container_name: opa
+    networks:
+      default:
+        ipv4_address: 172.18.0.11
+    # log-level=info: en debug, les journaux de decision se noient dans le
+    # bruit (verification de version, appels HTTP internes).
+    command: ["run", "--server", "--addr=0.0.0.0:8181", "--watch", "/policies", "--log-level=info", "--config-file=/config/opa-config.yaml"]
+    ports:
+      - "8181:8181"
+    volumes:
+      - ./opa/policies:/policies
+      - ./opa/config.yaml:/config/opa-config.yaml:ro
+    # Note: Pas de healthcheck (image minimale sans wget/curl)
+    # OPA démarre très rapidement (<5s), pas de healthcheck nécessaire
+    restart: unless-stopped
+
+  oauth2-proxy:
+    build: ./oauth2-proxy
+    container_name: oauth2-proxy
+    networks:
+      default:
+        ipv4_address: 172.18.0.14
+    ports:
+      - "4180:4180"    # HTTP server
+      - "9090:9090"    # Metrics
+    depends_on:
+      - keycloak
+    extra_hosts:
+      - "keycloak.company.local:host-gateway"
+      - "app.company.local:host-gateway"
+      - "files.company.local:host-gateway"
+    environment:
+      # Pour l'instant, on utilise le fichier oauth2-proxy.cfg
+      - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
+      - OAUTH2_PROXY_METRICS_ADDRESS=0.0.0.0:9090
+      - OAUTH2_PROXY_CLIENT_SECRET=${OAUTH2_PROXY_CLIENT_SECRET}
+      - OAUTH2_PROXY_COOKIE_SECRET=${OAUTH2_PROXY_COOKIE_SECRET}
+      - OAUTH2_PROXY_CLIENT_ID=${OAUTH2_PROXY_CLIENT_ID}
+      - OAUTH2_PROXY_OIDC_ISSUER_URL=http://keycloak:8080/realms/company
+      - OAUTH2_PROXY_SKIP_OIDC_DISCOVERY=false
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
+      - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
+      - OAUTH2_PROXY_INSECURE_OIDC_SKIP_ISSUER_VERIFICATION=true
+      - OAUTH2_PROXY_WHITELIST_DOMAINS=.company.local
+      - OAUTH2_PROXY_COOKIE_DOMAINS=.company.local
+      - OAUTH2_PROXY_ALLOWED_ROLES=*
+      # user id claim mapping
+      - OAUTH2_PROXY_USER_ID_CLAIM=preferred_username
+      - OAUTH2_PROXY_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_PREFERRED_USERNAME_CLAIM=preferred_username
+      # Logout configuration - Keycloak OIDC logout with id_token_hint
+      # {id_token} placeholder is replaced by the actual id_token from user session
+      # This enables automatic logout without Keycloak confirmation page
+      - OAUTH2_PROXY_OIDC_LOGOUT_URL=https://keycloak.company.local/realms/company/protocol/openid-connect/logout?id_token_hint={id_token}
+    volumes:
+      # 1. On monte le fichier local DANS le conteneur
+      # Syntaxe : chemin_host:chemin_conteneur
+      - ./oauth2-proxy/oauth2-proxy.cfg:/oauth2-proxy.cfg
+      
+      # Garde tes autres volumes (templates) s'il y en a
+      - ./oauth2-proxy/templates:/templates:ro
+
+    # 2. On force l'utilisation de ce fichier monté
+    command: --config /oauth2-proxy.cfg
+
+    # Note: Pas de healthcheck (image distroless sans shell)
+    # Le restart policy + Keycloak ready garantissent la disponibilité
+    restart: unless-stopped
+
+  flask:
+    build: ./flask
+    container_name: flask
+    networks:
+      default:
+        ipv4_address: 172.18.0.12
+    environment:
+      - KEYCLOAK_ISSUER=http://keycloak:8080/realms/company
+      - PYTHONUNBUFFERED=1
+    ports:
+      - "5000:5000"
+    depends_on:
+      - opa
+      - keycloak
+    volumes:
+      - ./flask:/app
+    extra_hosts:
+      - "keycloak.company.local:host-gateway"
+      - "app.company.local:host-gateway"
+    # Note: Pas de healthcheck - route / nécessite authentification
+    # Flask démarre rapidement, dépendances gérées par depends_on
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: nginx
+    networks:
+      default:
+        ipv4_address: 172.18.0.13
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/includes:/etc/nginx/includes:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - ./nginx/logs:/var/log/nginx
+    depends_on:
+      - flask
+      - opa
+      - oauth2-proxy
+      - keycloak
+    # Note: Pas de healthcheck - Nginx démarre rapidement
+    # Les restart policies gèrent les erreurs temporaires
+    restart: unless-stopped
+
+  wireguard:
+    image: linuxserver/wireguard:latest
+    container_name: wireguard
+    networks:
+      default:
+        ipv4_address: 172.18.0.2
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Brussels
+      - SERVERURL=192.168.129.186
+      - SERVERPORT=51820
+      - PEERS=alice
+      - PEERDNS=10.13.13.1
+      - INTERNAL_SUBNET=10.13.13.0
+      - ALLOWEDIPS=0.0.0.0/0
+    ports:
+      - "51820:51820/udp"
+    volumes:
+      - ./wireguard/config:/config
+      - ./wireguard/coredns/Corefile:/config/coredns/Corefile
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+    restart: unless-stopped
+    
+  # =============================================================================
+  # ELK Stack - Monitoring and Logging
+  # =============================================================================
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
+    container_name: elasticsearch
+    networks:
+      default:
+        ipv4_address: 172.18.0.20
+    environment:
+      - node.name=elasticsearch
+      - cluster.name=iam-cluster
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - xpack.security.transport.ssl.enabled=false
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+      - ./elk/elasticsearch/config/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
+      - ./elk/elasticsearch/watcher-verify-all-logs.json:/usr/share/elasticsearch/config/watcher-verify-all-logs.json:ro
+    # SÉCURITÉ: Ports commentés pour ne pas exposer Elasticsearch directement
+    # Accès uniquement via Kibana et containers internes
+    # ports:
+    #   - "9200:9200"
+    #   - "9300:9300"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # Elasticsearch doit d'abord elire son noeud unique.
+      start_period: 60s
+    restart: unless-stopped
+
+  # Service de vérification automatique de l'intégrité HMAC
+  hmac-monitor:
+    image: python:3.11-alpine
+    container_name: hmac-monitor
+    networks:
+      default:
+        ipv4_address: 172.18.0.24
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    env_file:
+      - .env
+    volumes:
+      - ./elk/monitor-hmac.py:/monitor-hmac.py:ro
+    command: ["sh", "-c", "pip install requests -q && python -u /monitor-hmac.py"]
+    restart: unless-stopped
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.12.0
+    container_name: logstash
+    networks:
+      default:
+        ipv4_address: 172.18.0.21
+    env_file:
+      - .env
+    environment:
+      - "LS_JAVA_OPTS=-Xms1g -Xmx1g -XX:MaxDirectMemorySize=2g"
+    volumes:
+      - ./elk/logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      # Conserve l'etat du chainage entre deux demarrages: sans lui, chaque
+      # redemarrage romprait la chaine et masquerait une suppression.
+      - logstash-data:/usr/share/logstash/data
+    ports:
+      - "5044:5044"  # Beats input
+      - "9600:9600"  # Logstash monitoring
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9600/_node/stats || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # Logstash compile ses pipelines au demarrage.
+      start_period: 120s
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.12.0
+    container_name: kibana
+    networks:
+      default:
+        ipv4_address: 172.18.0.22
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - SERVER_NAME=kibana.company.local
+      - SERVER_HOST=0.0.0.0
+    volumes:
+      - ./elk/kibana/config/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+      - ./elk/kibana/dashboards:/usr/share/kibana/dashboards:ro
+      - ./elk/kibana/saved-objects:/usr/share/kibana/saved-objects:ro
+    # SÉCURITÉ: Port activé pour DEV - accès direct à Kibana
+    # Pour la production, commenter ce port et utiliser Nginx avec OAuth2-Proxy
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5601/api/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # Kibana attend Elasticsearch puis initialise ses plugins;
+      # sur un demarrage a froid il depasse largement 5 x 30 s.
+      start_period: 180s
+    restart: unless-stopped
+
+  # Service d'import automatique des objets Kibana
+  kibana-setup:
+    image: curlimages/curl:latest
+    container_name: kibana-setup
+    networks:
+      default:
+        ipv4_address: 172.18.0.25
+    volumes:
+      - ./elk/kibana/saved-objects:/usr/share/kibana/saved-objects:ro
+      - ./elk/kibana/import-kibana-objects.sh:/import.sh:ro
+    command: sh /import.sh
+    depends_on:
+      kibana:
+        condition: service_healthy
+    restart: "no"
+
+  # =============================================================================
+  # Beats - Log and Metrics Collection
+  # =============================================================================
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.12.0
+    container_name: filebeat
+    user: root
+    networks:
+      default:
+        ipv4_address: 172.18.0.23
+    command: filebeat -e -strict.perms=false
+    volumes:
+      - ./elk/filebeat/config/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - filebeat-data:/usr/share/filebeat/data
+      # Logs des services
+      - ./nginx/logs:/var/log/nginx:ro
+      - ./keycloak/logs:/var/log/keycloak:ro
+      - ./flask/logs:/var/log/flask:ro
+      - ./nextcloud/logs:/var/log/nextcloud:ro
+      - ./nextcloud/postgres-logs:/var/log/postgres:ro
+    depends_on:
+      logstash:
+        condition: service_healthy
+    restart: unless-stopped
+
+  nextcloud-db:
+    image: postgres:17-alpine
+    container_name: nextcloud-db
+    networks:
+      default:
+        ipv4_address: 172.18.0.15
+    environment:
+      - POSTGRES_DB=nextcloud
+      - POSTGRES_USER=nextcloud
+      - POSTGRES_PASSWORD=nextcloud_password
+    volumes:
+      - nextcloud-db-data:/var/lib/postgresql/data
+      - ./nextcloud/postgres-logs:/var/log/postgresql
+    command:
+      - "postgres"
+      - "-c"
+      - "logging_collector=on"
+      - "-c"
+      - "log_directory=/var/log/postgresql"
+      - "-c"
+      - "log_filename=postgresql-%Y-%m-%d.log"
+      - "-c"
+      - "log_statement=ddl"
+      - "-c"
+      - "log_line_prefix=%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h "
+      - "-c"
+      - "log_min_duration_statement=1000"
+    restart: unless-stopped
+
+  nextcloud:
+    image: nextcloud:30-apache
+    container_name: nextcloud
+    networks:
+      default:
+        ipv4_address: 172.18.0.16
+    environment:
+      - POSTGRES_HOST=nextcloud-db
+      - POSTGRES_DB=nextcloud
+      - POSTGRES_USER=nextcloud
+      - POSTGRES_PASSWORD=nextcloud_password
+      - NEXTCLOUD_ADMIN_USER=admin
+      - NEXTCLOUD_ADMIN_PASSWORD=admin
+      - NEXTCLOUD_TRUSTED_DOMAINS=files.company.local localhost
+      - TRUSTED_PROXIES=172.18.0.0/16
+      - OVERWRITEPROTOCOL=https
+      - OVERWRITEHOST=files.company.local
+      - APACHE_DISABLE_REWRITE_IP=1
+      - NEXTCLOUD_LOG_LEVEL=2
+    ports:
+      - "8081:80"
+    volumes:
+      - nextcloud-data:/var/www/html
+      - ./nextcloud/servername.conf:/etc/apache2/conf-enabled/servername.conf:ro
+      - ./nextcloud/security-headers.conf:/etc/apache2/conf-enabled/security-headers.conf:ro
+      - ./nextcloud/logging.config.php:/var/www/html/config/logging.config.php:ro
+      - ./nextcloud/logs:/var/log/nextcloud
+    entrypoint: /bin/sh -c "chown www-data:www-data /var/www/html/config && /entrypoint.sh apache2-foreground"
+    extra_hosts:
+      - "keycloak.company.local:172.18.0.13"  # Point to Nginx for HTTPS access
+    depends_on:
+      - nextcloud-db
+    restart: unless-stopped
+
+  # =============================================================================
+  # Nextcloud Provisioning - OIDC Configuration
+  # =============================================================================
+  # Configures Nextcloud with OIDC SSO via user_oidc app
+  # Runs once after Nextcloud is ready, then exits
+  # =============================================================================
+  nextcloud-provisioning:
+    image: docker:27-cli
+    container_name: nextcloud-provisioning
+    networks:
+      default:
+        ipv4_address: 172.18.0.19
+    depends_on:
+      - nextcloud
+    volumes:
+      # Mount Docker socket to execute commands in Nextcloud container
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Mount the bootstrap script
+      - ./scripts/nextcloud/bootstrap.sh:/app/bootstrap.sh:ro
+    environment:
+      - NEXTCLOUD_CONTAINER=nextcloud
+      - NEXTCLOUD_OIDC_CLIENT_SECRET=${NEXTCLOUD_OIDC_CLIENT_SECRET}
+    command: >
+      sh -c "
+        echo '=== Nextcloud Provisioning Container ===' &&
+
+        echo '--- Installing dependencies ---' &&
+        apk add --no-cache bash curl dos2unix &&
+
+        echo '--- Additional wait for full initialization ---' &&
+        sleep 15 &&
+
+        echo '--- Cleaning script (CRLF -> LF) ---' &&
+        cp /app/bootstrap.sh /tmp/bootstrap.sh &&
+        dos2unix /tmp/bootstrap.sh &&
+        chmod +x /tmp/bootstrap.sh &&
+
+        echo '--- Running Nextcloud provisioning ---' &&
+        bash /tmp/bootstrap.sh
+      "
+    restart: "no"
+
+# =============================================================================
+  # Mailu-OIDC - Email Server
+  # =============================================================================
+  # Fork: https://github.com/heviat/Mailu-OIDC
+  # Uses OIDC for SSO with Keycloak + JIT user provisioning
+  # =============================================================================
+
+  mailu-db:
+    image: postgres:17-alpine
+    container_name: mailu-db
+    networks:
+      default:
+        ipv4_address: 172.18.0.30
+    environment:
+      - POSTGRES_DB=mailu
+      - POSTGRES_USER=mailu
+      - POSTGRES_PASSWORD=${MAILU_DB_PASSWORD}
+    volumes:
+      - mailu-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  mailu-redis:
+    image: redis:7-alpine
+    container_name: mailu-redis
+    networks:
+      default:
+        ipv4_address: 172.18.0.31
+    volumes:
+      - mailu-redis-data:/data
+    restart: unless-stopped
+
+  # Ordre de démarrage: db/redis → admin → imap/smtp → webmail → front
+
+  mailu-admin:
+    image: ghcr.io/heviat/admin:2024.06
+    container_name: mailu-admin
+    networks:
+      default:
+        ipv4_address: 172.18.0.33
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    env_file:
+      - ./mailu/mailu.env
+    environment:
+      - SECRET_KEY=${MAILU_SECRET_KEY}
+      - OIDC_CLIENT_SECRET=${MAILU_OIDC_CLIENT_SECRET}
+    volumes:
+      - mailu-data:/data
+      - mailu-dkim:/dkim
+    depends_on:
+      - mailu-db
+      - mailu-redis
+    extra_hosts:
+      - "keycloak.company.local:host-gateway"
+    restart: unless-stopped
+
+  mailu-imap:
+    image: ghcr.io/heviat/dovecot:2024.06
+    container_name: mailu-imap
+    networks:
+      default:
+        ipv4_address: 172.18.0.34
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    env_file:
+      - ./mailu/mailu.env
+    volumes:
+      - mailu-mail:/mail
+      - ./mailu/overrides:/overrides:ro
+    depends_on:
+      - mailu-admin
+    restart: unless-stopped
+
+  mailu-smtp:
+    image: ghcr.io/heviat/postfix:2024.06
+    container_name: mailu-smtp
+    networks:
+      default:
+        ipv4_address: 172.18.0.35
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    env_file:
+      - ./mailu/mailu.env
+    volumes:
+      - mailu-mailqueue:/queue
+      - ./mailu/overrides:/overrides:ro
+    depends_on:
+      - mailu-admin
+      - mailu-antispam
+    restart: unless-stopped
+
+  mailu-antispam:
+    image: ghcr.io/heviat/rspamd:2024.06
+    container_name: mailu-antispam
+    networks:
+      default:
+        ipv4_address: 172.18.0.37
+    env_file:
+      - ./mailu/mailu.env
+    volumes:
+      - mailu-filter:/var/lib/rspamd
+      - ./mailu/overrides/rspamd:/overrides:ro
+    depends_on:
+      - mailu-admin
+      - mailu-redis
+    restart: unless-stopped
+
+  mailu-webmail:
+    image: ghcr.io/heviat/webmail:2024.06
+    container_name: mailu-webmail
+    networks:
+      default:
+        ipv4_address: 172.18.0.36
+    env_file:
+      - ./mailu/mailu.env
+    environment:
+      - SECRET_KEY=${MAILU_SECRET_KEY}
+    volumes:
+      - mailu-webmail-data:/data
+      - ./mailu/overrides:/overrides:ro
+    depends_on:
+      - mailu-imap
+    extra_hosts:
+      - "keycloak.company.local:host-gateway"
+    restart: unless-stopped
+
+  mailu-front:
+    image: ghcr.io/heviat/nginx:2024.06
+    container_name: mailu-front
+    networks:
+      default:
+        ipv4_address: 172.18.0.32
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    env_file:
+      - ./mailu/mailu.env
+    environment:
+      - OIDC_CLIENT_SECRET=${MAILU_OIDC_CLIENT_SECRET}
+      - SECRET_KEY=${MAILU_SECRET_KEY}
+    volumes:
+      - mailu-certs:/certs
+      - ./mailu/overrides:/overrides:ro
+    ports:
+      - "25:25"      # SMTP
+      - "465:465"    # SMTPS
+      - "587:587"    # Submission
+      - "110:110"    # POP3
+      - "995:995"    # POP3S
+      - "143:143"    # IMAP
+      - "993:993"    # IMAPS
+    depends_on:
+      - mailu-admin
+      - mailu-imap
+      - mailu-smtp
+      - mailu-webmail
+    extra_hosts:
+      - "keycloak.company.local:host-gateway"
+      - "mail.company.local:host-gateway"
+    restart: unless-stopped
+
+networks:
+  default:
+    name: keycloak-opa-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
+
+volumes:
+
+  elasticsearch-data:
+    driver: local
+  logstash-data:
+    driver: local
+  filebeat-data:
+    driver: local
+
+  nextcloud-db-data:
+    name: nextcloud-db-data
+  nextcloud-data:
+    name: nextcloud-data
+
+  # Mailu volumes
+  mailu-db-data:
+    name: mailu-db-data
+  mailu-redis-data:
+    name: mailu-redis-data
+  mailu-data:
+    name: mailu-data
+  mailu-dkim:
+    name: mailu-dkim
+  mailu-mail:
+    name: mailu-mail
+  mailu-mailqueue:
+    name: mailu-mailqueue
+  mailu-filter:
+    name: mailu-filter
+  mailu-certs:
+    name: mailu-certs
+  mailu-overrides:
+    name: mailu-overrides
+  mailu-webmail-data:
+    name: mailu-webmail-data

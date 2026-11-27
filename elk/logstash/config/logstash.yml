@@ -1,0 +1,12 @@
+http.host: "0.0.0.0"
+xpack.monitoring.elasticsearch.hosts: [ "http://elasticsearch:9200" ]
+
+## Configuration du pipeline
+path.config: /usr/share/logstash/pipeline
+# Une chaine de hachage est sequentielle par nature: plusieurs workers se
+# partageraient l'etat du chainage sans synchronisation et attribueraient des
+# numeros de sequence en double. Le debit importe peu a cette echelle, la
+# tracabilite prime.
+# A plus grande echelle, on isolerait les journaux de securite dans un pipeline
+# dedie (pipelines.yml) plutot que de brider l'ensemble.
+pipeline.workers: 1

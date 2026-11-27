@@ -1,0 +1,294 @@
+
+# ============================================================
+# Identity & Access Management Platform
+# Git Exclusion Configuration
+# ============================================================
+
+# Internal documentation and private working notes
+PROJET.md
+NGINX_HTTPS_SETUP.md
+ARCHITECTURE.md
+VPN_DNS_ARCHITECTURE.md
+SETUP.md
+
+# Private reports and project instructions pending review
+project.pdf
+*.pdf
+
+# ============================================================
+# Python
+# ============================================================
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Python packaging and distribution
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Python installation logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Python testing and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.cover
+.hypothesis/
+coverage/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+
+# ============================================================
+# Virtual Environments
+# ============================================================
+
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# ============================================================
+# IDEs and Local Development Tools
+# ============================================================
+
+.vscode/
+.idea/
+.claude/
+*.iml
+*.swp
+*.swo
+*~
+
+# ============================================================
+# Docker
+# ============================================================
+
+docker-compose.override.yml
+docker-compose.override.yaml
+
+# Keep Docker build exclusion configurations
+!.dockerignore
+
+# ============================================================
+# Environment Variables and Secrets
+# ============================================================
+
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+*.local
+*.secret
+*.secrets
+*.credentials
+credentials.json
+secrets/
+
+# ============================================================
+# Cryptographic Keys and Sensitive Certificates
+# ============================================================
+
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.kdbx
+
+id_rsa
+id_ed25519
+id_ecdsa
+
+private_key
+private.key
+privatekey
+privatekey.txt
+presharedkey
+preshared.key
+
+acme.json
+
+# ============================================================
+# Runtime Logs and Process Files
+# ============================================================
+
+*.log
+logs/
+*.pid
+*.seed
+*.pid.lock
+
+# ============================================================
+# Keycloak Identity Management
+# ============================================================
+
+keycloak/data/
+keycloak/*.db
+
+# Local Keycloak credentials and runtime exports
+keycloak/secrets/
+keycloak/backups/
+
+# ============================================================
+# OAuth2 Proxy
+# ============================================================
+
+oauth2-proxy/secrets/
+oauth2-proxy/credentials/
+
+# ============================================================
+# Open Policy Agent
+# ============================================================
+
+opa/data/
+opa/secrets/
+
+# ============================================================
+# Nextcloud
+# ============================================================
+
+nextcloud_data/
+postgres_data/
+
+nextcloud/data/
+nextcloud/logs/
+nextcloud/postgres-logs/
+nextcloud/backups/
+
+# ============================================================
+# Elastic Stack
+# ============================================================
+
+# Exclude runtime data only.
+# Root-level paths preserve the ELK source configurations,
+# including the Logstash pipeline in elk/logstash/.
+
+/elasticsearch_data/
+/logstash/
+
+elk/data/
+elk/logs/
+elk/secrets/
+
+# ============================================================
+# Mailu
+# ============================================================
+
+mailu/data/
+mailu/mail/
+mailu/certs/
+mailu/redis/
+mailu/webmail/
+mailu/mailqueue/
+mailu/secrets/
+mailu/backups/
+
+# ============================================================
+# WireGuard VPN
+# ============================================================
+
+wireguard/config/
+wireguard/keys/
+wireguard/secrets/
+wireguard/clients/
+wireguard/private/
+
+# ============================================================
+# Nginx Reverse Proxy
+# ============================================================
+
+nginx/logs/
+nginx/cache/
+
+# Locally generated SSL/TLS certificates
+nginx/certs/*.crt
+nginx/certs/*.key
+nginx/certs/*.pem
+
+# Preserve empty certificate directory markers
+!nginx/certs/.gitkeep
+
+# ============================================================
+# Database Files and Backups
+# ============================================================
+
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.dump
+*.backup
+*.bak
+
+backups/
+
+# ============================================================
+# Additional Dependencies and Generated Files
+# ============================================================
+
+node_modules/
+.cache/
+.pnpm-store/
+
+# ============================================================
+# Temporary Files
+# ============================================================
+
+*.tmp
+*.temp
+tmp/
+temp/
+
+# ============================================================
+# Operating System Files
+# ============================================================
+
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Windows null-device files accidentally generated by scripts
+nul
+**/nul
+
+# Additional IAM security exclusions
+*.backup-*
+*.bak-*
+
+# Mail server environment configuration
+/mailu/mailu.env
+
+# Local environment files
+*.env
+!*.env.example
+!.env.example
+

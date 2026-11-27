@@ -1,0 +1,18 @@
+cluster.name: "iam-cluster"
+node.name: "elasticsearch"
+network.host: 0.0.0.0
+
+# Disable security for development
+xpack.security.enabled: false
+xpack.security.http.ssl.enabled: false
+xpack.security.transport.ssl.enabled: false
+
+# Monitoring
+xpack.monitoring.collection.enabled: true
+
+# Discovery
+discovery.type: single-node
+
+# Paths
+path.data: /usr/share/elasticsearch/data
+path.logs: /usr/share/elasticsearch/logs
